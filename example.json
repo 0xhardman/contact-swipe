@@ -1,0 +1,5 @@
+[
+  {"id":"sample-1","name":"橘子汽水","groups":["周末骑行"],"messages":["对方 · 明天还骑车吗？","我 · 老地方见！"],"likes":["河边的晚霞"]},
+  {"id":"sample-2","name":"松鼠照相馆","remark":"证件照","messages":["对方 · 照片已发，请查收。"]},
+  {"id":"sample-3","name":"蓝鲸"}
+]

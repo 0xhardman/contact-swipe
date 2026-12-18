@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Contact Swipe · 好友核对</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top left,#ffe8df,transparent 55%),#efeffc;color:#272541;font:15px/1.6 system-ui;overflow-x:hidden}
+main{max-width:560px;margin:auto;padding:22px 15px}
+nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+button,select,input,.import{font:inherit;border:1px solid #dfdfeb;border-radius:12px;padding:8px 12px;background:white;color:inherit;min-width:0}
+button,select,.import{cursor:pointer}
+button:disabled{opacity:.48;cursor:default}
+h1{font-size:21px;letter-spacing:-.5px}small,#info{color:#66647a}
+#card{touch-action:pan-y;margin:14px 0 25px;border-radius:26px;background:white;overflow:hidden;box-shadow:0 10px 0 -5px #fff9,0 14px 35px #3b225422;overflow-wrap:anywhere}
+header{display:flex;align-items:center;gap:16px;background:linear-gradient(120deg,#5240b1,#7396e6);color:white;padding:24px;user-select:none;cursor:grab}
+header span{font-size:30px;border-radius:50%;min-width:68px;text-align:center;line-height:68px;background:#ffffff33;border:1px solid #fffa}
+strong{font-size:23px;display:block}
+section{padding:20px}
+p{white-space:pre-wrap;margin:7px 0 14px}
+label{display:block;margin:10px 0}
+input{display:block;width:100%}
+#buttons{display:flex;justify-content:center;gap:20px}
+#buttons button{border:0;border-radius:25px;font-weight:600;padding:12px 20px}
+#mark{background:#cf3558;color:white}#keep{background:#087d69;color:white}
+footer{margin:22px 0;font-size:13px}
+#info{font-size:13px;margin:14px 0}
+#warning{color:#b52c4c}
+@media(max-width:400px){#buttons{gap:6px}#buttons button{padding:11px 13px}}
+</style>
+<main>
+<nav><h1>Contact Swipe</h1><label class="import">导入本地文件<input id="file" type="file" accept=".json,.txt,.tsv" hidden style="display:none"></label></nav>
+<small>只在本机整理名单，滑动不会删除联系人。</small>
+<p id="info" aria-live="polite"></p>
+<div class="row"><select id="filter" aria-label="筛选"><option value="todo">待复核</option><option value="mark">待删</option><option value="keep">保留</option><option value="skip">跳过</option></select><button id="undo">↶ 撤销</button></div>
+<div id="warning"></div>
+<div id="card"></div>
+<div id="buttons"><button id="mark">← 待删</button><button id="skip">跳过</button><button id="keep">保留 →</button></div>
+<footer><button id="save">导出进度 JSON</button><button id="clear">清除此名单进度</button></footer>
+<small>支持 JSON 或每行一个名字的 TXT。也可以用制表符分隔编号和昵称。进度按名单保存在本机浏览器，换设备前请导出。</small>
+</main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const demo=[
+ {id:'demo-1',name:'橘子汽水',groups:['周末骑行'],messages:['对方 · 明天骑车吗？','我 · 老地方见！'],likes:['河边的晚霞']},
+ {id:'demo-2',name:'松鼠照相馆',messages:['对方 · 照片已发，请查收。']},
+ {id:'demo-3',name:'蓝鲸',remark:'大学室友',groups:['毕业旅行']}
+]
+let rows=[],historyStack=[],storageKey='',caption='',drag=null
+const states=['todo','mark','keep','skip']
+function parse(text){
+ text=text.replace(/^\uFEFF/,'').trim()
+ const items=text.startsWith('[')?JSON.parse(text):text.split(/\r?\n/).filter(s=>s.trim()).map((s,i)=>{
+  const parts=s.split('\t')
+  if(parts.length>2)throw Error('请使用两列 TSV')
+  return parts.length===1?{id:String(i+1),name:s}:{id:parts[0],name:parts[1]}
+ })
+ const ids=new Set()
+ return items.map(item=>{
+  if(!item||typeof item.id!=='string'||typeof item.name!=='string'||!item.name.trim()||!item.id.trim()||ids.has(item.id))throw Error('请检查编号和姓名，编号须唯一')
+  ids.add(item.id)
+  const r={id:item.id,name:item.name,state:states.includes(item.state)?item.state:'todo'}
+  for(const key of ['remark','plan','note'])r[key]=typeof item[key]==='string'?item[key]:''
+  for(const key of ['groups','likes','messages'])r[key]=Array.isArray(item[key])?item[key].filter(v=>typeof v==='string'):[]
+  return r
+ })
+}
+async function openList(text,title){
+ const parsed=parse(text)
+ if(!parsed.length)throw Error('名单为空')
+ const identity=JSON.stringify(parsed.map(r=>[r.id,r.name]))
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity))
+ storageKey='swipe-v1-'+Array.from(new Uint8Array(hash)).join('-')
+ $('warning').textContent=''
+ try{
+  const saved=localStorage.getItem(storageKey)
+  if(saved&&confirm('此名单有本机进度。确定继续上次进度，取消则使用导入文件中的状态。')){
+   const prior=new Map(JSON.parse(saved).map(r=>[r.id,r]))
+   for(const row of parsed){
+    const v=prior.get(row.id)
+    if(v&&states.includes(v.state)){row.state=v.state;row.plan=v.plan;row.note=v.note}
+   }
+  }
+ }catch{warn()}
+ rows=parsed;caption=title;historyStack=[];$('filter').value='todo';render()
+}
+function warn(){$('warning').textContent='浏览器未能保存进度，请在关闭前导出。'}
+function persist(){
+ try{localStorage.setItem(storageKey,JSON.stringify(rows.map(({id,state,plan,note})=>({id,state,plan,note}))))}catch{warn()}
+}
+function add(parent,tag,text){
+ const e=document.createElement(tag);e.textContent=text;parent.append(e);return e
+}
+const card=$('card')
+function current(){return rows.find(r=>r.state===$('filter').value)}
+function render(){
+ drag=null;card.style.transform='';card.replaceChildren()
+ const r=current()
+ $('info').textContent=caption+' · '+states.map((s,i)=>['待复核','待删','保留','跳过'][i]+' '+rows.filter(v=>v.state===s).length).join(' / ')
+ $('undo').disabled=!historyStack.length
+ for(const s of states.slice(1))$(s).disabled=!r||s===r.state
+ if(!r){add(card,'section','这一组看完了。切换筛选可复查其他分组。');return}
+ const head=add(card,'header','')
+ add(head,'span',Array.from(r.name)[0]);const title=add(head,'div',r.id)
+ add(title,'strong',r.name)
+ if(r.remark)add(title,'div','备注 · '+r.remark)
+ const body=add(card,'section','')
+ for(const [key,label] of [['groups','共同群'],['likes','赞过的朋友圈'],['messages','最近聊天']]){
+  if(r[key].length){add(body,'small',label);add(body,'p',r[key].slice(-30).join('\n'))}
+ }
+ for(const [key,label] of [['plan','拟改备注'],['note','本页笔记']]){
+  const input=add(add(body,'label',label),'input','')
+  input.value=r[key];input.oninput=()=>{r[key]=input.value;persist()}
+ }
+}
+function choose(s){
+ const r=current()
+ if(!r||s===r.state)return
+ historyStack.push([r,r.state]);r.state=s;persist();render()
+}
+for(const s of states.slice(1))$(s).onclick=()=>choose(s)
+$('undo').onclick=()=>{
+ if(!historyStack.length)return
+ const [r,old]=historyStack.pop();r.state=old;$('filter').value=old;persist();render()
+}
+$('filter').onchange=render
+card.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0||!e.target.closest('header'))return
+ drag=e.clientX;card.setPointerCapture(e.pointerId)
+}
+card.onpointermove=e=>{
+ if(drag===null)return
+ const dx=e.clientX-drag
+ card.style.transform='translateX('+dx+'px) rotate('+dx/22+'deg)'
+}
+card.onpointercancel=()=>{drag=null;card.style.transform=''}
+card.onpointerup=e=>{
+ if(drag===null)return
+ const dx=e.clientX-drag;card.onpointercancel()
+ if(Math.abs(dx)>75)choose(dx>0?'keep':'mark')
+}
+document.onkeydown=e=>{
+ if(e.repeat||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||e.target.closest('input,select,textarea,button'))return
+ const state={ArrowRight:'keep',ArrowLeft:'mark',' ':'skip'}[e.key]
+ if(state){e.preventDefault();choose(state)}
+}
+$('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return
+ try{await openList(await file.text(),'本地名单')}catch(err){$('warning').textContent='导入失败，请检查文件格式和重复编号。'}
+ e.target.value=''
+}
+$('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}))
+ a.download='contacts-local.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+$('clear').onclick=()=>{
+ if(!confirm('清除当前名单在本浏览器保存的选择、拟改备注和笔记？'))return
+ try{localStorage.removeItem(storageKey)}catch{warn()}
+ for(const r of rows){r.state='todo';r.note='';r.plan=''}
+ historyStack=[];$('filter').value='todo';render()
+}
+openList(JSON.stringify(demo),'虚构示例').catch(warn)
+</script>
+</html>
