@@ -1,0 +1,4 @@
+interface:
+  display_name: "微信好友核对"
+  short_description: "整理本机好友数据生成滑卡名单，核对用户标记后再按明确指示操作通讯录"
+  default_prompt: "请用 $contact-swipe 将我授权的本地联系人资料整理成好友核对卡片。"

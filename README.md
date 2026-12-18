@@ -21,3 +21,11 @@
 页面没有联网请求。本机浏览器会保存编号、选择、笔记和拟改备注。共享电脑上用完后请点「清除此名单进度」并关闭页面。导出的 JSON 包含导入的联系人及聊天等明文信息，请勿上传到 GitHub、公开网盘或 issue。
 
 运行 `node --test test.mjs` 可检查导入、筛选和撤销逻辑。
+
+## 用 AI 整理本地记录
+
+将 [contact-swipe Skill](skills/contact-swipe/SKILL.md) 所在的整个文件夹放到支持 Skill 的助手目录，例如 Codex 的 `~/.agents/skills/contact-swipe/`，新开会话后可以这样说。
+
+> 用 $contact-swipe 整理我指定的本地导出，把私聊少、很久没联系的排在前面，生成可以导入卡片页的 JSON，先不删除。
+
+Skill 是给助手的工作流程。它不包含密钥提取器或自动点击程序，不能给助手增加桌面控制权限。私聊计数和最后联系时间可用 messageCount 和 lastChat 提供。

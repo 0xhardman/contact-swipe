@@ -62,6 +62,8 @@ function parse(text){
   if(!item||typeof item.id!=='string'||typeof item.name!=='string'||!item.name.trim()||!item.id.trim()||ids.has(item.id))throw Error('请检查编号和姓名，编号须唯一')
   ids.add(item.id)
   const r={id:item.id,name:item.name,state:states.includes(item.state)?item.state:'todo'}
+  if(Number.isSafeInteger(item.messageCount)&&item.messageCount>=0)r.messageCount=item.messageCount
+  if(typeof item.lastChat==='string')r.lastChat=item.lastChat
   for(const key of ['remark','plan','note'])r[key]=typeof item[key]==='string'?item[key]:''
   for(const key of ['groups','likes','messages'])r[key]=Array.isArray(item[key])?item[key].filter(v=>typeof v==='string'):[]
   return r
@@ -107,6 +109,7 @@ function render(){
  add(title,'strong',r.name)
  if(r.remark)add(title,'div','备注 · '+r.remark)
  const body=add(card,'section','')
+ if(r.messageCount!==undefined||r.lastChat)add(body,'p',[r.messageCount!==undefined?'私聊 '+r.messageCount+' 条':'',r.lastChat?'最后联系 '+r.lastChat:''].filter(Boolean).join(' · '))
  for(const [key,label] of [['groups','共同群'],['likes','赞过的朋友圈'],['messages','最近聊天']]){
   if(r[key].length){add(body,'small',label);add(body,'p',r[key].slice(-30).join('\n'))}
  }
